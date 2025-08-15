@@ -45,6 +45,8 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/college-c
 
 // Routes - Load all available routes
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/canteen-auth', require('./routes/canteenAuth'));
+app.use('/api/canteen-settings', require('./routes/canteenSettings'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/menu', require('./routes/menu'));
 app.use('/api/orders', require('./routes/orders'));

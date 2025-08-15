@@ -1,9 +1,10 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const CanteenStaff = require('../models/CanteenStaff');
 
 module.exports = function(req, res, next) {
   // Get token from header
-  const token = req.header('x-auth-token');
+  const token = req.header('x-auth-token') || req.header('Authorization')?.replace('Bearer ', '');
 
   // Check if no token
   if (!token) {
@@ -14,8 +15,19 @@ module.exports = function(req, res, next) {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
     
-    // Add user from payload
-    req.user = decoded.user;
+    // Check if it's a staff token or user token
+    if (decoded.staff) {
+      // Add staff from payload
+      req.staff = decoded.staff;
+      req.userType = 'staff';
+    } else if (decoded.user) {
+      // Add user from payload
+      req.user = decoded.user;
+      req.userType = 'user';
+    } else {
+      return res.status(401).json({ error: 'Invalid token structure' });
+    }
+    
     next();
   } catch (err) {
     res.status(401).json({ error: 'Token is not valid' });
@@ -61,6 +73,28 @@ module.exports.isStaff = function(req, res, next) {
   next();
 };
 
+// Middleware to check if authenticated user is canteen staff
+module.exports.isCanteenStaff = function(req, res, next) {
+  if (!req.staff) {
+    return res.status(401).json({ error: 'Access denied. Canteen staff token required.' });
+  }
+
+  next();
+};
+
+// Middleware to check if canteen staff is manager
+module.exports.isCanteenManager = function(req, res, next) {
+  if (!req.staff) {
+    return res.status(401).json({ error: 'Access denied. Canteen staff token required.' });
+  }
+
+  if (req.staff.role !== 'manager') {
+    return res.status(403).json({ error: 'Access denied. Manager privileges required.' });
+  }
+
+  next();
+};
+
 // Middleware to check if user can access their own resource or is admin
 module.exports.canAccessResource = function(req, res, next) {
   if (!req.user) {
@@ -83,9 +117,16 @@ module.exports.canAccessResource = function(req, res, next) {
 // Middleware to check if user is active
 module.exports.isActive = async function(req, res, next) {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || !user.isActive) {
-      return res.status(403).json({ error: 'Account is deactivated' });
+    if (req.userType === 'staff') {
+      const staff = await CanteenStaff.findById(req.staff.id);
+      if (!staff || !staff.isActive) {
+        return res.status(403).json({ error: 'Account is deactivated' });
+      }
+    } else {
+      const user = await User.findById(req.user.id);
+      if (!user || !user.isActive) {
+        return res.status(403).json({ error: 'Account is deactivated' });
+      }
     }
     next();
   } catch (error) {
